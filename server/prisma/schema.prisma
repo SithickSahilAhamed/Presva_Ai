@@ -1,0 +1,120 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  PARENT
+  CHILD
+}
+
+enum ConsentScope {
+  DATA_COLLECTION
+  AI_INTERACTION
+  VOICE_RECORDING
+  MEDIA_STORAGE
+}
+
+enum ParentAlertCategory {
+  DISTRESS
+  SAFETY_RISK
+  MODERATION_FLAG
+  OTHER
+}
+
+enum ParentAlertSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum ParentAlertStatus {
+  OPEN
+  ACKNOWLEDGED
+  RESOLVED
+}
+
+model User {
+  id          String   @id @default(uuid())
+  firebaseUid String   @unique
+  email       String?  @unique
+  role        UserRole
+  displayName String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  children       Child[]       @relation("ParentChildren")
+  // Reserved for a possible future independent child login; unused in Phase 1.
+  childAccountOf Child?        @relation("ChildAccount")
+  parentAlerts   ParentAlert[] @relation("AlertsForParent")
+
+  @@map("users")
+}
+
+model Child {
+  id       String @id @default(uuid())
+  parentId String
+  parent   User   @relation("ParentChildren", fields: [parentId], references: [id])
+
+  userId String? @unique
+  user   User?   @relation("ChildAccount", fields: [userId], references: [id])
+
+  name        String
+  dateOfBirth DateTime @db.Date
+  avatarUrl   String?
+  preferences Json?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  consentRecords ConsentRecord[]
+  parentAlerts   ParentAlert[]
+
+  @@index([parentId])
+  @@map("children")
+}
+
+model ConsentRecord {
+  id       String @id @default(uuid())
+  childId  String
+  child    Child  @relation(fields: [childId], references: [id])
+  parentId String
+
+  scope          ConsentScope[]
+  retentionDays  Int            @default(90)
+  consentVersion String
+  ipAddress      String?
+
+  consentedAt DateTime  @default(now())
+  revokedAt   DateTime?
+  updatedAt   DateTime  @updatedAt
+
+  @@index([childId])
+  @@map("consent_records")
+}
+
+model ParentAlert {
+  id       String @id @default(uuid())
+  childId  String
+  child    Child  @relation(fields: [childId], references: [id])
+  parentId String
+  parent   User   @relation("AlertsForParent", fields: [parentId], references: [id])
+
+  category      ParentAlertCategory
+  severity      ParentAlertSeverity @default(MEDIUM)
+  sourceExcerpt String?
+  status        ParentAlertStatus   @default(OPEN)
+
+  createdAt      DateTime  @default(now())
+  acknowledgedAt DateTime?
+  resolvedAt     DateTime?
+
+  @@index([parentId, status])
+  @@index([childId])
+  @@map("parent_alerts")
+}
